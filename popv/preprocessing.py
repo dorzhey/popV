@@ -75,6 +75,7 @@ class Process_Query:
         query_batch_key: str | None = None,
         query_layer_key: str | None = None,
         ref_layer_key: str | None = None,
+        ref_condition_key: str | None = None,
         prediction_mode: str | None = "retrain",
         unknown_celltype_label: str = "unknown",
         n_samples_per_label: int | None = 300,
@@ -123,6 +124,7 @@ class Process_Query:
         }
         self.ref_labels_key = ref_labels_key
         self.unknown_celltype_label = unknown_celltype_label
+        self.ref_condition_key = ref_condition_key
         self.n_samples_per_label = n_samples_per_label
         self.batch_key = {"reference": ref_batch_key, "query": query_batch_key}
 
@@ -292,6 +294,7 @@ class Process_Query:
                     self.ref_labels_key,
                     n_samples_per_label=self.n_samples_per_label,
                     ignore_label=[self.unknown_celltype_label],
+                    condition_key = self.ref_condition_key,
                 )
                 adata.obs.loc[subsample_idx, "_ref_subsample"] = True
             else:
@@ -315,7 +318,14 @@ class Process_Query:
         if self.prediction_mode == "fast":
             self.adata = self.query_adata
         else:
-            obsm_dtype = {key: value.dtype for key, value in self.ref_adata.obsm.items()}
+            obsm_dtype = {}
+            for key, value in self.ref_adata.obsm.items():
+                if hasattr(value, "dtype"):       # numpy array
+                    obsm_dtype[key] = value.dtype
+                elif hasattr(value, "dtypes"):    # pandas DataFrame
+                    obsm_dtype[key] = value.dtypes
+                else:
+                    obsm_dtype[key] = None
             self.adata = anndata.concat(
                 (self.ref_adata, self.query_adata),
                 axis=0,

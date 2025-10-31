@@ -106,6 +106,7 @@ def annotate_data(
     all_prediction_keys_seen = []
 
     for method in tqdm(methods):
+        print(f"Annotating with {method}")
         current_method = getattr(algorithms, method)(**methods_kwargs.pop(method, {}))
         current_method.compute_integration(adata)
         current_method.predict(adata)

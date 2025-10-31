@@ -115,47 +115,83 @@ def subsample_dataset(
     labels_key,
     n_samples_per_label=100,
     ignore_label=None,
+    condition_key=None,
+    n_samples_per_condition=None,
 ):
     """
-    Subsamples dataset per label to n_samples_per_label.
+    Subsamples dataset per label (and optionally per health condition).
 
-    If a label has fewer than n_samples_per_label examples, then will use
-    all the examples. For labels in ignore_label, they won't be included
-    in the resulting subsampled dataset.
+    If `condition_key` is provided, samples are drawn within each label-condition
+    combination to ensure balanced representation across conditions.
 
     Parameters
     ----------
-    adata
-        AnnData object
-    labels_key
-        Key in adata.obs for label information
-    n_samples_per_label
-        Maximum number of samples to use per label
-    ignore_label
-        List of labels to ignore (not subsample).
+    adata : AnnData
+        The annotated data matrix.
+    labels_key : str
+        Key in adata.obs for label information (e.g., 'cell_type').
+    n_samples_per_label : int
+        Number of cells to sample per label (if condition_key is None).
+    ignore_label : list, optional
+        Labels to ignore (excluded from subsampling).
+    condition_key : str, optional
+        Key in adata.obs specifying health condition or disease group.
+    n_samples_per_condition : int, optional
+        Number of cells to sample per (label, condition) pair.
+        If None, defaults to n_samples_per_label.
 
     Returns
     -------
-    Returns list of obs_names corresponding to subsampled dataset
-
+    list
+        List of obs_names corresponding to subsampled cells.
     """
+    if ignore_label is None:
+        ignore_label = []
+
     sample_idx = []
-    labels_counts = dict(adata.obs[labels_key].value_counts())
 
-    logging.info(f"Sampling {n_samples_per_label} cells per label")
+    # Sampling without condition stratification
+    if condition_key is None:
+        labels_counts = dict(adata.obs[labels_key].value_counts())
+        logging.info(f"Sampling {n_samples_per_label} cells per label")
 
-    for label in ignore_label:
-        labels_counts.pop(label, None)
+        for label in ignore_label:
+            labels_counts.pop(label, None)
 
-    for label in labels_counts.keys():
-        label_locs = np.where(adata.obs[labels_key] == label)[0]
-        if labels_counts[label] < n_samples_per_label:
-            sample_idx.append(label_locs)
-        else:
-            label_subset = np.random.choice(label_locs, n_samples_per_label, replace=False)
-            sample_idx.append(label_subset)
+        for label in labels_counts.keys():
+            label_locs = np.where(adata.obs[labels_key] == label)[0]
+            if labels_counts[label] <= n_samples_per_label:
+                sample_idx.append(label_locs)
+            else:
+                subset = np.random.choice(label_locs, n_samples_per_label, replace=False)
+                sample_idx.append(subset)
+
+    # Sampling per label-condition
+    else:
+        n_samples_per_condition = n_samples_per_condition or n_samples_per_label
+        logging.info(
+            f"Sampling {n_samples_per_condition} cells per (label, {condition_key}) pair"
+        )
+
+        valid = adata.obs[~adata.obs[labels_key].isin(ignore_label)]
+        for label in valid[labels_key].unique():
+            for condition in valid[condition_key].unique():
+                subset_mask = (adata.obs[labels_key] == label) & (adata.obs[condition_key] == condition)
+                subset_locs = np.where(subset_mask)[0]
+                n_cells = len(subset_locs)
+
+                if n_cells == 0:
+                    continue
+
+                if n_cells <= n_samples_per_condition:
+                    sample_idx.append(subset_locs)
+                else:
+                    subset = np.random.choice(subset_locs, n_samples_per_condition, replace=False)
+                    sample_idx.append(subset)
+
     sample_idx = np.concatenate(sample_idx)
     return adata.obs_names[sample_idx]
+
 
 
 def check_genes_is_subset(ref_genes, query_genes):

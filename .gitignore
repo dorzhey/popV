@@ -36,3 +36,4 @@ __pycache__/
 # IDEs
 /.idea/
 /.vscode/
+lightning_logs/

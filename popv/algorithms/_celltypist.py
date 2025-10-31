@@ -11,9 +11,8 @@ import scanpy as sc
 from scipy.stats import mode
 
 from popv import settings
+import rapids_singlecell as rsc
 
-if settings.cuml:
-    import rapids_singlecell as rsc
 from popv.algorithms._base_algorithm import BaseAlgorithm
 
 

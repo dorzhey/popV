@@ -10,8 +10,7 @@ from sklearn.pipeline import make_pipeline
 
 from popv import settings
 
-if settings.cuml:
-    import rapids_singlecell as rsc
+import rapids_singlecell as rsc
 from popv.algorithms._base_algorithm import BaseAlgorithm
 
 
