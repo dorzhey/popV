@@ -8,7 +8,7 @@ import numpy as np
 import scanpy as sc
 from scipy.stats import mode
 from sklearn.neighbors import KNeighborsClassifier
-
+import pandas as pd
 from popv import settings
 
 import rapids_singlecell as rsc
@@ -97,30 +97,46 @@ class KNN_BBKNN(BaseAlgorithm):
         logging.info("Integrating data with bbknn")
         if (
             adata.uns["_prediction_mode"] == "inference"
-            and "X_umap_bbknn" in adata.obsm
+            and "X_umap_bbknn_popv" in adata.obsm
             and not settings.recompute_embeddings
         ):
+            print("running inference BBKNN")
             index = joblib.load(os.path.join(adata.uns["_save_path_trained_models"], "pynndescent_index.joblib"))
             query_features = adata.obsm["X_pca"][adata.obs["_dataset"] == "query", :]
             indices, _ = index.query(query_features.astype(np.float32), k=5)
 
-            neighbor_embedding = adata.obsm["X_umap_bbknn"][adata.obs["_dataset"] == "ref", :][indices].astype(
+            neighbor_embedding = adata.obsm["X_umap_bbknn_popv"][adata.obs["_dataset"] == "ref", :][indices].astype(
                 np.float32
             )
             adata.obsm[self.umap_key][adata.obs["_dataset"] == "query", :] = np.mean(neighbor_embedding, axis=1)
             adata.obsm[self.umap_key] = adata.obsm[self.umap_key].astype(np.float32)
 
-            neighbor_probabilities = adata.obs[f"{self.result_key}_probabilities"][adata.obs["_dataset"] == "ref", :][
-                indices
-            ].astype(np.float32)
+            neighbor_probabilities = adata.obs.loc[adata.obs["_dataset"] == "ref", f"{self.result_key}_probabilities"].to_numpy()[indices].astype(np.float32)
+
             adata.obs.loc[adata.obs["_dataset"] == "query", f"{self.result_key}_probabilities"] = np.mean(
                 neighbor_probabilities, axis=1
             )
 
-            neighbor_prediction = adata.obs[f"{self.result_key}"][adata.obs["_dataset"] == "ref", :][indices].astype(
-                np.float32
-            )
-            adata.obs.loc[adata.obs["_dataset"] == "query", f"{self.result_key}"] = mode(neighbor_prediction, axis=1)
+            ref_labels = adata.obs.loc[
+                adata.obs["_dataset"] == "ref",
+                self.result_key
+            ].astype(str)
+
+            neighbor_prediction = ref_labels.to_numpy(object)[indices]
+
+            pred = [
+                np.unique(row, return_counts=True)[0][
+                    np.argmax(np.unique(row, return_counts=True)[1])
+                ]
+                for row in neighbor_prediction
+            ]
+
+            adata.obs.loc[
+                adata.obs["_dataset"] == "query",
+                self.result_key
+            ] = pd.Series(pred, dtype="object").values
+            assert adata.obs[self.result_key].str.len().max() > 8, "Label truncation detected — NumPy string bug"
+
         else:
             if len(adata.obs[self.batch_key].unique()) > 100:
                 logging.warning("Using PyNNDescent instead of FAISS as high number of batches leads to OOM.")
@@ -143,6 +159,8 @@ class KNN_BBKNN(BaseAlgorithm):
         adata
             Anndata object. Results are stored in adata.obs[self.result_key].
         """
+        if adata.uns["_prediction_mode"] == "inference":
+            return
         logging.info(f'Saving knn on bbknn results to adata.obs["{self.result_key}"]')
 
         distances = adata.obsp["distances"]

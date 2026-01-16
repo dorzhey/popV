@@ -10,6 +10,13 @@ import xgboost as xgb
 from popv import settings
 from popv.algorithms._base_algorithm import BaseAlgorithm
 
+def _ensure_categorical(series: pd.Series, categories=None) -> pd.Series:
+    if not pd.api.types.is_categorical_dtype(series):
+        series = series.astype("category")
+    if categories is not None:
+        series = series.cat.set_categories(categories)
+    return series
+
 
 class XGboost(BaseAlgorithm):
     """
@@ -67,7 +74,11 @@ class XGboost(BaseAlgorithm):
 
         subset = adata[adata.obs["_predict_cells"] == "relabel"]
         test_x = subset.layers[self.layer_key] if self.layer_key else subset.X
-        test_y = subset.obs[self.labels_key].cat.codes.to_numpy()
+
+        y = subset.obs[self.labels_key]
+        y = _ensure_categorical(y, adata.uns.get("label_categories"))
+        test_y = y.cat.codes.to_numpy()
+
         dtest = xgb.DMatrix(test_x, test_y)
 
         if adata.uns["_prediction_mode"] == "retrain":

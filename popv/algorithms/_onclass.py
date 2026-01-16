@@ -68,7 +68,9 @@ class ONCLASS(BaseAlgorithm):
             Anndata object. Results are stored in adata.obs[self.result_key].
         """
         logging.info(f'Computing Onclass. Storing prediction in adata.obs["{self.result_key}"]')
-        adata.obs.loc[adata.obs["_dataset"] == "query", "self.labels_key"] = adata.uns["unknown_celltype_label"]
+        if pd.api.types.is_categorical_dtype(adata.obs[self.labels_key]):
+            adata.obs[self.labels_key] = adata.obs[self.labels_key].astype(str)
+        adata.obs.loc[adata.obs["_dataset"] == "query", self.labels_key] = adata.uns["unknown_celltype_label"]
 
         train_idx = adata.obs["_ref_subsample"]
 

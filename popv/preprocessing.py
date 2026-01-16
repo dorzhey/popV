@@ -90,8 +90,9 @@ class Process_Query:
             self.process_reference = False
         else:
             self.process_reference = True
-            del ref_adata.obsm
-            del ref_adata.uns
+            if prediction_mode != "inference":
+                del ref_adata.obsm
+                del ref_adata.uns
         del query_adata.obsm
         del query_adata.uns
         del query_adata.raw
@@ -153,7 +154,7 @@ class Process_Query:
             self.label_categories = None
             self.genes = None
 
-        if self.pretrained_scvi_path or self.prediction_mode != "retrain":
+        if self.pretrained_scvi_path and self.prediction_mode != "retrain":
             if self.pretrained_scvi_path is None:
                 self.pretrained_scvi_path = os.path.join(self.save_path_trained_models, "scvi")
             pretrained_scvi_genes = torch.load(
